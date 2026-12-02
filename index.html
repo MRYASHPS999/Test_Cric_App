@@ -127,8 +127,39 @@
         font-size: 0.85rem;
       }
       .bbl {
-        max-height: 190px;
+        max-height: 40vh;
         overflow-y: auto;
+      }
+      .bbh {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 6px;
+      }
+      .bbh h2 {
+        margin: 0;
+      }
+      .bbt {
+        background: none;
+        border: 0;
+        color: var(--gold);
+        font-size: 0.82rem;
+        padding: 4px 0;
+      }
+      .tabs {
+        display: flex;
+        gap: 8px;
+        margin-bottom: 6px;
+      }
+      .tb {
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        padding: 5px 10px;
+        color: var(--mute);
+      }
+      .tb.on {
+        background: var(--line);
+        color: var(--ink);
       }
       .ovr {
         display: flex;
@@ -181,7 +212,7 @@
         background: #2f80c1;
       }
       .cnb {
-        background: #8e5bd0;
+        background: #7c5bd0;
       }
       #target {
         background: var(--gold);
@@ -249,19 +280,19 @@
         font-size: 1.05rem;
       }
       .grid .wd {
-        border-color: #2f5bc1;
+        border-color: #2f80c1;
         color: #8ec5f0;
       }
       .grid .wd.on {
-        background: #2f5bc1;
+        background: #2f80c1;
         color: #fff;
       }
       .grid .nb {
-        border-color: #d0945b;
+        border-color: #7c5bd0;
         color: #c9a9f2;
       }
       .grid .nb.on {
-        background: #d0945b;
+        background: #7c5bd0;
         color: #fff;
       }
       #pnl {
@@ -285,16 +316,16 @@
         gap: 8px;
       }
       #pnl.pw {
-        border-color: #2f5bc1;
+        border-color: #2f80c1;
       }
       #pnl.pw #popts button {
-        background: #2f5bc1;
+        background: #2f80c1;
       }
       #pnl.pn {
-        border-color: #d0945b;
+        border-color: #7c5bd0;
       }
       #pnl.pn #popts button {
-        background: #d0945b;
+        background: #7c5bd0;
       }
       #popts button {
         border: 0;
@@ -325,7 +356,7 @@
         border: 1px solid var(--line);
         border-radius: 6px;
         padding: 4px 6px;
-        width: 4.5em;
+        width: 6.5em;
       }
       button:disabled {
         opacity: 0.35;
@@ -393,7 +424,9 @@
         s.x = !!s.x;
       });
       S.hist = S.hist || [];
-      let P = null;
+      let P = null,
+        showAll = false,
+        viewT = null;
       const $ = (id) => document.getElementById(id);
       const esc = (t) =>
         String(t).replace(
@@ -452,26 +485,39 @@
         return `<span class="ch cnb">${e.r > 1 ? e.r - 1 : ""}Nb</span>`;
       }
       function histHTML() {
-        const t = bat(),
-          ev = S.sc[t].ev,
-          head = `<h2>${esc(S.names[t])}, ball by ball</h2>`;
+        const bt = bat(),
+          evs = [S.sc[0].ev, S.sc[1].ev],
+          any = evs[0].length > 0 || evs[1].length > 0;
+        const t = showAll && viewT !== null ? viewT : bt,
+          ev = evs[t];
+        const title = `<h2>${esc(S.names[t])}, ball by ball</h2>`;
+        const tog = any
+          ? `<button class="bbt" id="bbt">${showAll ? "Hide overs" : "All overs"}</button>`
+          : "";
+        const tabs =
+          showAll && evs[0].length && evs[1].length
+            ? `<div class="tabs">${[0, 1].map((i) => `<button class="tb ${i === t ? "on" : ""}" data-t="${i}">${esc(S.names[i])}</button>`).join("")}</div>`
+            : "";
+        let body;
         if (!ev.length)
-          return `<div class="bb">${head}<p class="mt">Balls appear here as you score.</p></div>`;
-        let n = 0;
-        const overs = [];
-        ev.forEach((e) => {
-          const o = Math.floor(n / 6);
-          (overs[o] = overs[o] || []).push(e);
-          if (legal(e)) n++;
-        });
-        const rows = overs
-          .map(
-            (es, i) =>
-              `<div class="ovr"><span class="ovn">Over ${i + 1}</span><span class="chips">${es.map(chip).join("")}</span><span class="ot">${es.reduce((a, e) => a + e.r, 0)}</span></div>`,
-          )
-          .reverse()
-          .join("");
-        return `<div class="bb">${head}<div class="bbl">${rows}</div></div>`;
+          body = '<p class="mt">Balls appear here as you score.</p>';
+        else {
+          let n = 0;
+          const overs = [];
+          ev.forEach((e) => {
+            const o = Math.floor(n / 6);
+            (overs[o] = overs[o] || []).push(e);
+            if (legal(e)) n++;
+          });
+          const all = overs
+            .map(
+              (es, i) =>
+                `<div class="ovr"><span class="ovn">Over ${i + 1}</span><span class="chips">${es.map(chip).join("")}</span><span class="ot">${es.reduce((a, e) => a + e.r, 0)}</span></div>`,
+            )
+            .reverse();
+          body = `<div class="bbl">${(showAll ? all : all.slice(0, 1)).join("")}</div>`;
+        }
+        return `<div class="bb"><div class="bbh">${title}${tog}</div>${tabs}${body}</div>`;
       }
       function drawPanel() {
         $("pnl").hidden = !P;
@@ -536,6 +582,16 @@
       document
         .querySelectorAll("[data-r]")
         .forEach((el) => (el.onclick = () => add(+el.dataset.r, "r")));
+      $("hist").onclick = (e) => {
+        if (e.target.id === "bbt") {
+          showAll = !showAll;
+          viewT = null;
+          render();
+        } else if (e.target.dataset.t !== undefined) {
+          viewT = +e.target.dataset.t;
+          render();
+        }
+      };
       $("wkt").onclick = () => add(0, "w");
       $("wdb").onclick = () => {
         P = P === "wd" ? null : "wd";
@@ -589,6 +645,7 @@
           push();
           S.inn = 2;
           P = null;
+          viewT = null;
           render();
         } else if (confirm("End the match now?")) {
           push();
@@ -606,6 +663,8 @@
         S.overs = o;
         S.wmax = w;
         P = null;
+        showAll = false;
+        viewT = null;
         render();
         scrollTo(0, 0);
       };
@@ -615,6 +674,8 @@
           S = fresh();
           S.names = n;
           P = null;
+          showAll = false;
+          viewT = null;
           render();
         }
       };
