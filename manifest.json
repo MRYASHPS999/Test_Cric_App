@@ -1,6 +1,6 @@
 {
   "name": "Cricket Scoreboard",
-  "short_name": "Cricket",
+  "short_name": "MPL Test League",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
