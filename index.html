@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Cricket Scoreboard</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#0f2a1d">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<style>
+:root{--bg:#0f2a1d;--card:#173a29;--line:#2b5a41;--ink:#f4f1e6;--mute:#9fbfae;--ball:#c8372d;--gold:#e9c46a}
+*{box-sizing:border-box;margin:0}
+body{background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;min-height:100vh;padding:env(safe-area-inset-top) 14px calc(env(safe-area-inset-bottom) + 14px);max-width:560px;margin:0 auto}
+header{display:flex;justify-content:space-between;align-items:center;padding:14px 0 8px}
+h1{font-size:1.05rem;font-weight:600;color:var(--mute)}
+button{font:inherit;color:inherit;cursor:pointer}
+.ghost{background:none;border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-size:.85rem;color:var(--mute)}
+.team{background:var(--card);border:2px solid var(--line);border-radius:14px;padding:14px 16px;margin-bottom:10px;display:flex;justify-content:space-between;align-items:center}
+.team.bat{border-color:var(--gold)}
+.team input{background:none;border:0;border-bottom:1px dashed var(--line);color:var(--ink);font-size:1.1rem;font-weight:600;width:9em;padding:2px 0}
+.team small{display:block;color:var(--mute);margin-top:4px;font-size:.8rem}
+.score{font-size:2.6rem;font-weight:800;font-variant-numeric:tabular-nums;line-height:1}
+.score span{font-size:1.4rem;color:var(--mute);font-weight:600}
+.ov{text-align:right;color:var(--mute);font-size:.85rem;margin-top:4px}
+#target{background:var(--gold);color:#1b2a1f;border-radius:14px;padding:14px 16px;margin:4px 0 14px;font-weight:700;font-size:1.05rem;text-align:center}
+#target b{font-size:1.6rem}
+#target.res{background:var(--ball);color:#fff}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:8px}
+.grid button{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 0;font-size:1.3rem;font-weight:700}
+.grid button:active{transform:scale(.96);background:var(--line)}
+.grid .w{background:var(--ball);border-color:var(--ball);grid-column:span 2}
+.grid .x{font-size:.95rem;font-weight:600}
+.row{display:flex;gap:8px;margin-top:6px}
+.row button{flex:1}
+.cfg{margin-top:14px;color:var(--mute);font-size:.85rem;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.cfg input,.cfg select{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:4px 6px;width:4.5em}
+.clear{display:block;width:100%;background:var(--ink);color:#0f2a1d;border:0;border-radius:12px;padding:16px;font-size:1.1rem;font-weight:700;margin:-4px 0 14px}
+.clear[hidden]{display:none}
+button:disabled{opacity:.35}
+:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+</style>
+</head>
+<body>
+<header><h1 id="phase"></h1><button class="ghost" id="install" hidden>Install app</button></header>
+<div id="teams"></div>
+<div id="target"></div>
+<button class="clear" id="clear" hidden>Clear match</button>
+<div class="grid">
+  <button data-r="0">0</button><button data-r="1">1</button><button data-r="2">2</button><button data-r="3">3</button>
+  <button data-r="4">4</button><button data-r="6">6</button><button class="w" id="wkt">Wicket</button>
+  <button class="x" id="wd">Wide +1</button><button class="x" id="nb">No ball +1</button>
+  <button class="x" id="nb4">No ball +4</button><button class="x" id="nb6">No ball +6</button>
+</div>
+<div class="row">
+  <button class="ghost" id="undo">Undo</button>
+  <button class="ghost" id="end">End innings</button>
+  <button class="ghost" id="reset">New match</button>
+</div>
+<div class="cfg">
+  <label>Overs <input type="number" id="overs" min="1" max="50"></label>
+  <label>Wickets <input type="number" id="wmax" min="1" max="11"></label>
+  <label>Batting first <select id="first"><option value="0">Team A</option><option value="1">Team B</option></select></label>
+</div>
+<script>
+const KEY='cricket-state-v1';
+const fresh=()=>({names:['Team A','Team B'],overs:20,wmax:10,first:0,inn:1,sc:[{r:0,w:0,b:0},{r:0,w:0,b:0}],hist:[]});
+let S=JSON.parse(localStorage.getItem(KEY)||'null')||fresh();
+const $=id=>document.getElementById(id);
+const bat=()=>S.inn===1?S.first:1-S.first;
+const ovs=b=>Math.floor(b/6)+'.'+b%6;
+const save=()=>localStorage.setItem(KEY,JSON.stringify(S));
+const inningsOver=i=>S.sc[i].w>=S.wmax||S.sc[i].b>=S.overs*6;
+function result(){
+  if(S.inn!==2)return null;
+  const t=S.sc[S.first].r+1,c=S.sc[1-S.first],n=S.names;
+  if(c.r>=t)return n[1-S.first]+' won by '+(S.wmax-c.w)+' wicket'+(S.wmax-c.w===1?'':'s');
+  if(inningsOver(1-S.first)){
+    const d=t-1-c.r;
+    return d>0?n[S.first]+' won by '+d+' run'+(d===1?'':'s'):'Match tied';
+  }
+  return null;
+}
+function push(){S.hist.push(JSON.stringify({inn:S.inn,sc:S.sc}));if(S.hist.length>300)S.hist.shift()}
+function add(runs,wkt,ball){
+  if(result()||(S.inn===1&&inningsOver(S.first)))return;
+  push();
+  const s=S.sc[bat()];
+  s.r+=runs;if(wkt)s.w++;if(ball)s.b++;
+  render();
+}
+function render(){
+  const b=bat(),done=result();
+  $('phase').textContent=done?'Match over':(S.inn===1?'1st innings':'2nd innings — chasing');
+  $('teams').innerHTML=[0,1].map(i=>{
+    const s=S.sc[i],st=i===b&&!done;
+    return `<div class="team ${st?'bat':''}"><div><input value="${S.names[i]}" data-n="${i}" aria-label="Team name" maxlength="16"><small>${st?'Batting':(S.inn===2&&i!==b||done?'Fielding':'Yet to bat')}</small></div>
+    <div><div class="score">${s.r}<span>/${s.w}</span></div><div class="ov">${ovs(s.b)} / ${S.overs} ov</div></div></div>`;
+  }).join('');
+  // Fix label: team not batting in innings 1 is "Yet to bat"; in innings 2 first team "Batted"
+  const T=$('target');T.className='';
+  if(done){T.className='res';T.textContent=done}
+  else if(S.inn===2){
+    const t=S.sc[S.first].r+1,c=S.sc[b],need=t-c.r,left=S.overs*6-c.b;
+    T.innerHTML=`${S.names[b]} need <b>${need}</b> run${need===1?'':'s'} from <b>${left}</b> ball${left===1?'':'s'}<br><small>Target ${t} · ${S.wmax-c.w} wicket${S.wmax-c.w===1?'':'s'} left</small>`;
+  }else T.textContent=inningsOver(S.first)?'Innings complete — tap End innings':'Target will show for the 2nd innings';
+  $('end').textContent=S.inn===1?'Start 2nd innings':'End innings';
+  $('clear').hidden=!done;
+  $('end').disabled=!!done;
+  $('undo').disabled=!S.hist.length;
+  $('overs').value=S.overs;$('wmax').value=S.wmax;$('first').value=S.first;
+  const lock=S.sc[0].b+S.sc[1].b>0;
+  ['overs','wmax','first'].forEach(i=>$(i).disabled=lock&&i==='first');
+  save();
+}
+document.querySelectorAll('[data-r]').forEach(el=>el.onclick=()=>add(+el.dataset.r,false,true));
+$('wkt').onclick=()=>add(0,true,true);
+$('wd').onclick=()=>add(1,false,false);
+$('nb').onclick=()=>add(1,false,false);
+$('nb4').onclick=()=>add(5,false,false);
+$('nb6').onclick=()=>add(7,false,false);
+$('undo').onclick=()=>{const h=S.hist.pop();if(h){const o=JSON.parse(h);S.inn=o.inn;S.sc=o.sc;render()}};
+$('end').onclick=()=>{if(S.inn===1){push();S.inn=2;render()}else if(confirm('End the match now?')){push();S.sc[1-S.first].b=S.overs*6;render()}};
+$('clear').onclick=()=>{const n=S.names,o=S.overs,w=S.wmax;S=fresh();S.names=n;S.overs=o;S.wmax=w;render();scrollTo(0,0)};
+$('reset').onclick=()=>{if(confirm('Start a new match? Current scores will be cleared.')){const n=S.names;S=fresh();S.names=n;render()}};
+$('teams').addEventListener('input',e=>{if(e.target.dataset.n!==undefined){S.names[e.target.dataset.n]=e.target.value;save()}});
+$('teams').addEventListener('change',()=>render());
+$('overs').onchange=e=>{S.overs=Math.max(1,+e.target.value||20);render()};
+$('wmax').onchange=e=>{S.wmax=Math.min(11,Math.max(1,+e.target.value||10));render()};
+$('first').onchange=e=>{S.first=+e.target.value;render()};
+// PWA
+if('serviceWorker'in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js'));
+let dp;addEventListener('beforeinstallprompt',e=>{e.preventDefault();dp=e;$('install').hidden=false});
+$('install').onclick=async()=>{dp.prompt();await dp.userChoice;$('install').hidden=true};
+render();
+</script>
+</body>
+</html>
